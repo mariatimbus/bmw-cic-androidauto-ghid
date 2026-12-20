@@ -20,3 +20,6 @@ Proiect: josemalm32/bmw-cic-androidauto, versiunea 1.1.2. Nu am compilat și nu 
 6. `memmove` per cadru în `read_msg` (`aa_core.c`).
 7. ~4 copieri per cadru video. Gâtuirea reală e DSP-ul.
 8. `lg()` deschide fișierul la fiecare linie (doar cu Logs ON).
+
+## Stare
+Reparate în patch: 1, 2, 3, 4, 5, 8. Nereparate din alegere: 6 și 7.

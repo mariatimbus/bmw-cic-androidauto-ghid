@@ -64,6 +64,10 @@ Vezi [AUDIT.md](AUDIT.md): securitate, performanță și ce se poate optimiza.
 `reparatii.patch` se aplică peste codul autorului: `git apply reparatii.patch`.
 - Audio: limita de lag redusă de la 96 KB la 32 KB (`live.inc`).
 - Seed-ul de aleatoriu merge pe HDD, nu în RAM (`aap_paths.h`).
+- Entropie: 64 de iterații în loc de 256, deci conectare mai rapidă (`cic_entropy.h`).
+- Cod mort PCM/DVD LPCM șters din `live.inc` (~110 de linii).
+- Jurnalul rămâne deschis între linii, nu se mai deschide la fiecare (`cicaa.c`).
 - Test nou pentru parserul video (`tests/test_video.c`), rulat pe PC: trece.
 
-**Netestat în mașină.** Compilarea pentru QNX/SH4 nu s-a făcut.
+**Netestat în mașină și necompilat pentru QNX/SH4.** Doar testul video a rulat, pe PC.
+Nu am schimbat `read_msg` și copierile video: câștigul e mic, iar gâtuirea reală e DSP-ul.
