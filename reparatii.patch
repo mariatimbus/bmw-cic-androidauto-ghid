@@ -1,0 +1,66 @@
+diff --git a/src/cicaalive/live.inc b/src/cicaalive/live.inc
+index 24f4c23..fc88036 100644
+--- a/src/cicaalive/live.inc
++++ b/src/cicaalive/live.inc
+@@ -134,8 +134,8 @@ static uint32_t aac_take(uint8_t *out, uint32_t max)
+     if (g_ac[0].gen != h->gen[0]) { g_ac[0].gen = h->gen[0]; g_ac[0].rpos = w; g_ac[0].primed = 0; return 0; }
+     avail = w - g_ac[0].rpos;
+     if (avail > ARING_CH - 16384u) { g_ac[0].rpos = w; g_ac[0].primed = 0; g_aac_skip++; return 0; }   /* overrun: restart at boundary */
+-    /* lag control: keep at most ~16 KB (~0.3 s at 128 kbps... ~0.6 s at 256) queued */
+-    while (avail > 98304u) { len = ar_u16(g_ac[0].rpos); if (len + 2 > avail) break; g_ac[0].rpos += len + 2; avail -= len + 2; g_aac_skip++; }
++    /* lag control: keep at most 32 KB (~2 s at 128 kbps, ~1 s at 256) queued; was 96 KB (3-6 s) */
++    while (avail > 32768u) { len = ar_u16(g_ac[0].rpos); if (len + 2 > avail) break; g_ac[0].rpos += len + 2; avail -= len + 2; g_aac_skip++; }
+     if (!g_ac[0].primed) { if (avail < 24000u) return 0; g_ac[0].primed = 1; }   /* v57b ~0.35 s cushion; was ~3 AUs of jitter cushion */
+     if (avail < 2) { g_ac[0].primed = 0; g_aunder++; return 0; }
+     len = ar_u16(g_ac[0].rpos);
+diff --git a/src/common/aap_paths.h b/src/common/aap_paths.h
+index 7963662..fa348f3 100644
+--- a/src/common/aap_paths.h
++++ b/src/common/aap_paths.h
+@@ -24,7 +24,7 @@
+ #define AAP_DSP_IMG   AAP_DIR "/dvd_dm642_aa.bin"   /* DSP image patched at install from the car's own copy */
+ #define AAP_DSP_ORIG  "/mnt/EFS_RO/DSP/DM642/dvd_dm642.bin"
+ #define AAP_STOP      "/dev/shmem/aap.stop"         /* RAM: asks cicaalive to stop */
+-#define AAP_SEED      "/dev/shmem/aap.seed"         /* RAM: entropy chaining (CIC has no /dev/random) */
++#define AAP_SEED      AAP_DIR "/aap.seed"           /* HDD: entropy chaining survives reboots (CIC has no /dev/random) */
+ /* Optional read-only overrides (never created by the plugin): */
+ #define AAP_KEYMAP    AAP_DIR "/keymap.txt"         /* lines "cic_key android_key" */
+ #define AAP_VLEAD_TXT AAP_DIR "/vlead_ms.txt"       /* video lead in ms */
+diff --git a/tests/test_video.c b/tests/test_video.c
+new file mode 100644
+index 0000000..c7e1ac9
+--- /dev/null
++++ b/tests/test_video.c
+@@ -0,0 +1,32 @@
++/* Host test for the H.264 adapter: cc -DCICAA_HOST_TEST -Isrc/libcicaa tests/test_video.c src/libcicaa/aa_video.c */
++#include <assert.h>
++#include <string.h>
++#include <stdio.h>
++#include "aa_video.h"
++static const unsigned char SPS[] = {0,0,0,1,0x67,0x42,0x00,0x1f,0xac}, SPS2[] = {0,0,0,1,0x67,0x42,0x00,0x28,0xac},
++  PPS[] = {0,0,0,1,0x68,0xce,0x3c,0x80}, IDR[] = {0,0,0,1,0x65,0x88,0x84}, P[] = {0,0,0,1,0x41,0x9a,0x00};
++static unsigned char buf[256]; static size_t n;
++static void add(const unsigned char *a, size_t l) { memcpy(buf + n, a, l); n += l; }
++static int push(int id, int nparts, ...) { (void)nparts; return av_push(id, buf, n); }
++static void with8(int ts) { /* id 0 packets start with an 8-byte timestamp */ memmove(buf + 8, buf, n); memset(buf, 0, 8); buf[7] = (unsigned char)ts; n += 8; }
++int main(void)
++{
++    av_packet p;
++    assert(av_open(0, 800, 480) == 0);
++    n = 0; add(P, sizeof P); with8(1);
++    assert(push(0, 0) == -1);                 /* P frame before any SPS/PPS/IDR: rejected */
++    n = 0; add(SPS, sizeof SPS); add(PPS, sizeof PPS); add(IDR, sizeof IDR); with8(2);
++    assert(push(0, 0) == 0);                  /* first IDR with params: accepted */
++    assert(av_take(&p, 0) && p.kind == AV_CONFIG && p.data[0] == 1); av_packet_free(&p);
++    assert(av_take(&p, 0) && p.kind == AV_FRAME && p.data[3] == 3 && p.data[4] == 0x65); av_packet_free(&p);
++    n = 0; add(P, sizeof P); with8(3);
++    assert(push(0, 0) == 0);                  /* P after IDR: accepted */
++    assert(av_take(&p, 0) && p.kind == AV_FRAME); av_packet_free(&p);
++    n = 0; add(SPS2, sizeof SPS2); add(PPS, sizeof PPS); add(P, sizeof P); with8(4);
++    assert(push(0, 0) == -1);                 /* SPS changed but no IDR: rejected */
++    n = 0; add(IDR, 4); with8(5); n -= 3;     /* truncated NAL */
++    assert(push(0, 0) == -1);
++    assert(av_push(0, 0, 10) == -1 && av_push(5, buf, 10) == -1);   /* bad input */
++    av_close();
++    puts("test_video OK"); return 0;
++}

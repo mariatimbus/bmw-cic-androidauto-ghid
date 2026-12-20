@@ -59,3 +59,11 @@ Repo-ul autorului are și un uninstaller USB (`tools/build_uninstaller.py`).
 
 ## Audit
 Vezi [AUDIT.md](AUDIT.md): securitate, performanță și ce se poate optimiza.
+
+## Reparații (patch)
+`reparatii.patch` se aplică peste codul autorului: `git apply reparatii.patch`.
+- Audio: limita de lag redusă de la 96 KB la 32 KB (`live.inc`).
+- Seed-ul de aleatoriu merge pe HDD, nu în RAM (`aap_paths.h`).
+- Test nou pentru parserul video (`tests/test_video.c`), rulat pe PC: trece.
+
+**Netestat în mașină.** Compilarea pentru QNX/SH4 nu s-a făcut.
